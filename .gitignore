@@ -1,0 +1,11 @@
+*.txt
+!CMakeLists.txt
+.cache/
+build/
+tests/
+*.csv
+*.txt
+*.py
+*.Rdata
+target-runner
+experiments/
