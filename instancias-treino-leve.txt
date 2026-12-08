@@ -1,0 +1,2 @@
+/home/heitorcampos/Documentos/ProjetosCpp/Metaheuristicas/projMeta/tests/Set_100_234/p4.4.t.txt
+/home/heitorcampos/Documentos/ProjetosCpp/Metaheuristicas/projMeta/tests/Set_102_234/p7.4.t.txt
