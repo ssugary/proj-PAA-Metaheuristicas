@@ -1,19 +1,19 @@
 #include "Parser.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
-#include <cctype>
-#include <filesystem>
-#include <numbers>
 
 std::string Parser::output;
 
@@ -35,6 +35,80 @@ std::string parseHeaderValue(const std::string& line)
     if (pos == std::string::npos)
         throw std::runtime_error("Invalid header format: " + line);
     return trim(line.substr(pos + 1));
+}
+
+bool tryParseDoubleFull(const std::string& s, double& out)
+{
+    const std::string t = trim(s);
+    if (t.empty())
+        return false;
+
+    try
+    {
+        std::size_t idx = 0;
+        const double val = std::stod(t, &idx);
+        if (idx != t.size())
+            return false;
+        out = val;
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool isOPLibHeaderLine(const std::string& line)
+{
+    if (line.find(':') != std::string::npos)
+        return true;
+
+    static const std::vector<std::string> prefixes{
+        "NAME", "TYPE", "COMMENT", "DIMENSION", "COST_LIMIT",
+        "TIME_LIMIT", "EDGE_WEIGHT_TYPE", "NODE_COORD_SECTION"
+    };
+
+    for (const auto& p : prefixes)
+    {
+        if (line.starts_with(p))
+            return true;
+    }
+    return false;
+}
+
+bool isKuLeuvenHeaderLine(const std::string& line)
+{
+    std::istringstream iss(line);
+    double first{0.0};
+    if (!(iss >> first))
+        return false;
+
+    std::string extra;
+    if (!(iss >> extra))
+        return true; // apenas TMax
+
+    double second{0.0};
+    if (!tryParseDoubleFull(extra, second))
+        return false;
+
+    return !(iss >> extra); // exatamente "TMax P"
+}
+
+bool isOPLibContent(const std::string& filename)
+{
+    std::ifstream ifs(filename);
+    if (!ifs.is_open())
+        return false;
+
+    std::string line;
+    while (std::getline(ifs, line))
+    {
+        line = trim(line);
+        if (line.empty())
+            continue;
+        return isOPLibHeaderLine(line);
+    }
+    return false;
 }
 
 double geoToRad(double coord)
@@ -175,6 +249,7 @@ void fillExplicitMatrix(DistanceMatrix& paths,
     {
         throw std::runtime_error("Unsupported EDGE_WEIGHT_FORMAT: " + format);
     }
+
     if (idx != weights.size())
         throw std::runtime_error("Extra data in EDGE_WEIGHT_SECTION for format " + format);
 }
@@ -224,7 +299,7 @@ OrienteeringProblem parseOPLib(const std::string& filename)
             continue;
         }
 
-        if (line.find("COST_LIMIT") == 0)
+        if (line.find("COST_LIMIT") == 0 || line.find("TIME_LIMIT") == 0)
         {
             budget = std::stod(parseHeaderValue(line));
             continue;
@@ -383,12 +458,9 @@ OrienteeringProblem parseOPLib(const std::string& filename)
         }
     }
 
-    std::cout << "\nOPLib instance loaded successfully!\n"
-              << "File: " << filename << '\n'
-              << "Type: " << edgeWeightType << "\n"
-              << "Nodes: " << dimension << '\n'
-              << "Budget: " << budget << '\n'
-              << "Depot: " << depot << "\n\n";
+    std::cerr << "[load] OPLib (" << edgeWeightType << ") | N=" << dimension
+              << " | TMax=" << budget << " | depot=" << depot
+              << " | " << filename << '\n';
 
     inst.profits   = std::move(profits);
     inst.TMax      = budget;
@@ -398,6 +470,197 @@ OrienteeringProblem parseOPLib(const std::string& filename)
     return inst;
 }
 
+OrienteeringProblem parseKuLeuven(const std::string& filename)
+{
+    std::ifstream ifs{filename};
+
+    if (!ifs.is_open())
+        throw std::runtime_error("Error reading the file: " + filename);
+
+    std::string line;
+
+    while (std::getline(ifs, line))
+    {
+        line = trim(line);
+        if (!line.empty())
+            break;
+    }
+
+    if (line.empty())
+        throw std::runtime_error("Error: Empty file: " + filename);
+
+    std::stringstream ss{line};
+    std::string tmax;
+    ss >> tmax;
+
+    std::vector<std::tuple<double, double, double>> vertices;
+
+    while (std::getline(ifs, line))
+    {
+        std::stringstream ssl{line};
+        std::string x, y, point;
+
+        if (ssl >> x >> y >> point)
+        {
+            vertices.emplace_back(std::stod(x), std::stod(y), std::stod(point));
+        }
+    }
+
+    // Convenção Tsiligirides/Chao: linha 0 = início, linha 1 = destino
+    if (vertices.size() > 1)
+        std::swap(vertices[1], vertices.back());
+
+    const std::size_t N = vertices.size();
+    if (N < 2)
+        throw std::runtime_error("Instance must have at least 2 vertices: " + filename);
+
+    std::vector<double> profits(N);
+    OrienteeringProblem inst;
+
+    inst.cityQnt = N;
+    inst.paths.resize(N);
+
+    for (std::size_t i{0}; i < N; ++i)
+        profits[i] = std::get<2>(vertices[i]);
+
+    for (std::size_t i{0}; i < N; ++i)
+    {
+        for (std::size_t j{0}; j < N; ++j)
+        {
+            const double dx = std::get<0>(vertices[i]) - std::get<0>(vertices[j]);
+            const double dy = std::get<1>(vertices[i]) - std::get<1>(vertices[j]);
+            inst.paths(i, j) = std::sqrt(dx * dx + dy * dy);
+        }
+    }
+
+    inst.profits   = std::move(profits);
+    inst.TMax      = std::stod(tmax);
+    inst.startNode = 0;
+    inst.endNode   = N - 1;
+
+    std::cerr << "[load] KU Leuven | N=" << N
+              << " | TMax=" << inst.TMax
+              << " | " << filename << '\n';
+
+    return inst;
+}
+
+} // namespace
+
+OrienteeringProblem Parser::parseFile(const std::string& filename)
+{
+    std::string ext = std::filesystem::path(filename).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    if (ext == ".oplib" || ext == ".op" || isOPLibContent(filename))
+        return parseOPLib(filename);
+
+    return parseKuLeuven(filename);
+}
+
+bool Parser::isInstanceListFile(const std::string& filename)
+{
+    std::string ext = std::filesystem::path(filename).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    if (ext == ".oplib" || ext == ".op")
+        return false;
+
+    std::ifstream ifs(filename);
+    if (!ifs.is_open())
+        return false;
+
+    std::string line;
+    while (std::getline(ifs, line))
+    {
+        line = trim(line);
+        if (line.empty() || line[0] == '#')
+            continue;
+
+        // Se parece cabeçalho OPLib ou KU Leuven ("TMax P"), é uma instância única
+        if (isOPLibHeaderLine(line) || isKuLeuvenHeaderLine(line))
+            return false;
+
+        return true;
+    }
+
+    return false;
+}
+
+std::vector<BatchItem> Parser::parseInstanceList(const std::string& listFilename)
+{
+    std::ifstream ifs(listFilename);
+    if (!ifs.is_open())
+        throw std::runtime_error("Error reading instance list: " + listFilename);
+
+    const std::filesystem::path listDir = std::filesystem::path(listFilename).parent_path();
+    std::vector<BatchItem> items;
+    std::string line;
+
+    while (std::getline(ifs, line))
+    {
+        line = trim(line);
+        if (line.empty() || line[0] == '#' || line.starts_with("//"))
+            continue;
+
+        BatchItem item;
+        std::string rawPath;
+
+        // Caso 1: caminho entre aspas, opcionalmente seguido do BKS: "dir/arq.txt" 132
+        if (line.front() == '"')
+        {
+            const auto closeQuote = line.find('"', 1);
+            if (closeQuote != std::string::npos)
+            {
+                rawPath = line.substr(1, closeQuote - 1);
+                std::string rest = trim(line.substr(closeQuote + 1));
+                if (!rest.empty() && (rest.front() == ',' || rest.front() == ';'))
+                    rest = trim(rest.substr(1));
+
+                double parsedBks{0.0};
+                if (tryParseDoubleFull(rest, parsedBks))
+                    item.bks = parsedBks;
+            }
+            else
+            {
+                rawPath = line;
+            }
+        }
+        else
+        {
+            // Caso 2: a linha inteira já é um caminho existente
+            if (std::filesystem::exists(line) || (!listDir.empty() && std::filesystem::exists(listDir / line)))
+            {
+                rawPath = line;
+            }
+            else
+            {
+                // Caso 3: caminho seguido de BKS separado por espaço, vírgula ou ponto-e-vírgula
+                const auto sep = line.find_last_of(" \t,;");
+                double parsedBks{0.0};
+                if (sep != std::string::npos && tryParseDoubleFull(line.substr(sep + 1), parsedBks))
+                {
+                    rawPath = trim(line.substr(0, sep));
+                    item.bks = parsedBks;
+                }
+                else
+                {
+                    rawPath = line;
+                }
+            }
+        }
+
+        if (!std::filesystem::exists(rawPath) && !listDir.empty() && std::filesystem::exists(listDir / rawPath))
+            item.path = (listDir / rawPath).string();
+        else
+            item.path = rawPath;
+
+        items.push_back(std::move(item));
+    }
+
+    return items;
 }
 
 OrienteeringProblem Parser::parse(int argc, char* argv[])
@@ -414,85 +677,8 @@ OrienteeringProblem Parser::parse(int argc, char* argv[])
     else
         output = std::string(argv[2]);
 
-    std::string ext = std::filesystem::path(filename).extension().string();
-    std::transform(ext.begin(), ext.end(), ext.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-    if (ext == ".oplib" || ext == ".op")
-        return parseOPLib(filename);
-
-    std::ifstream ifs{filename};
-
-    if (!ifs.is_open())
-        throw std::runtime_error("Error reading the file: " + filename);
-
-    std::string line;
-
-    if (!std::getline(ifs, line))
-        throw std::runtime_error("Error: Empty file: " + filename);
-
-    std::stringstream ss{line};
-
-    std::string tmax;
-    ss >> tmax;
-
-    std::vector<std::tuple<double, double, double>> vertices;
-
-    while (std::getline(ifs, line))
-    {
-        std::stringstream ssl{line};
-
-        std::string x, y, point;
-
-        if (ssl >> x >> y >> point)
-        {
-            vertices.push_back(
-                std::tuple(
-                    std::stod(x),
-                    std::stod(y),
-                    std::stod(point)
-                )
-            );
-        }
-    }
-
-    if (vertices.size() > 1)
-        std::swap(vertices[1], vertices.back());
-
-    std::size_t N = vertices.size();
-    
-    if (N < 2)
-        throw std::runtime_error("Instance must have at least 2 vertices: " + filename);
-
-    auto profits = std::vector<double>(N);
-
-    OrienteeringProblem inst;
-
-    inst.cityQnt = N;
-    inst.paths.resize(N);
-
-    for (std::size_t i{0}; i < N; ++i)
-        profits[i] = std::get<2>(vertices[i]);
-
-    for (std::size_t i{0}; i < N; ++i)
-    {
-        for (std::size_t j{0}; j < N; ++j)
-        {
-            double dx = std::get<0>(vertices[i]) - std::get<0>(vertices[j]);
-            double dy = std::get<1>(vertices[i]) - std::get<1>(vertices[j]);
-
-            inst.paths(i, j) = std::sqrt(dx * dx + dy * dy);
-        }
-    }
-
-    inst.profits   = std::move(profits);
-    inst.TMax      = std::stod(tmax);
-    inst.startNode = 0;
-    inst.endNode   = N - 1;
-
-    return inst;
+    return parseFile(filename);
 }
-
 
 void Parser::exportResults(
     const std::vector<std::vector<Result>>& res,
@@ -536,7 +722,6 @@ void Parser::exportResults(
     ofs.close();
 }
 
-
 void Parser::printResults(
     const std::vector<std::vector<Result>>& res,
     const std::vector<double>& averageTimes,
@@ -560,7 +745,6 @@ void Parser::printResults(
     for (std::size_t i{0}; i < res.size(); ++i)
     {
         auto& v = res[i];
-
         Result median = v[v.size() / 2];
 
         std::cout << std::format(
@@ -579,7 +763,6 @@ void Parser::printResults(
     }
 }
 
-
 namespace calc
 {
 
@@ -594,7 +777,6 @@ namespace calc
         return indTime / targetTime;
     }
 
-
     double relativeFitness(double indFit, double graspFit)
     {
         if (graspFit <= 1e-8 || indFit <= 1e-8)
@@ -603,12 +785,10 @@ namespace calc
         return ((indFit - graspFit) / graspFit) * 100.0;
     }
 
-
     std::string formatRelativeTime(double indTime, double targetTime)
     {
         return std::format("{:.2f}x", calc::relativeTime(indTime, targetTime));
     }
-
 
     std::string formatRelativeFitness(double indFit, double graspFit)
     {
