@@ -12,7 +12,6 @@ namespace op
 {
     Cromosome opt2        (const Cromosome&, std::size_t I, std::size_t J, Context&);
     Cromosome opt4        (const Cromosome&, std::size_t I, std::size_t J, Context&);
-    Cromosome orOpt       (const Cromosome&, std::size_t I, std::size_t J, Context&);
     Cromosome swap        (const Cromosome&, std::size_t I, std::size_t J, Context&);
     Cromosome omitPoint   (const Cromosome&, std::size_t I, std::size_t J, Context&);
     Cromosome replacePoint(const Cromosome&, std::size_t I, std::size_t J, Context&);

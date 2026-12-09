@@ -26,6 +26,11 @@ class AdaptativeSelector
         std::vector<double> pi;
         std::vector<std::size_t> u;
 
+        std::vector<double> segPi;
+        std::vector<std::size_t> segU;
+        std::size_t segCalls{0};
+        std::size_t segSize{40};
+
         double lambda{0.2};
         double minw{0.01};
 
@@ -35,11 +40,35 @@ class AdaptativeSelector
             w.assign(n, 1.);
             pi.assign(n, 0.);
             u.assign(n, 0);
+            segPi.assign(n, 0.);
+            segU.assign(n, 0);
         }
 
         std::size_t select(const rng::Random&) const;
         void update(std::size_t, double);
 
+        void dump(const char* label, const char* const* names = nullptr) const
+        {
+            double sumW{0.};
+            std::size_t sumU{0};
+            for(std::size_t i{0}; i < w.size(); ++i)
+            {
+                sumW += w[i];
+                sumU += u[i];
+            }
+
+            std::fprintf(stderr, "[adapt:%s] total_uses=%zu\n", label, sumU);
+            for(std::size_t i{0}; i < w.size(); ++i)
+            {
+                const double prob = (sumW > 0.) ? (100.0 * w[i] / sumW) : 0.;
+                const double usePct = (sumU > 0) ? (100.0 * u[i] / sumU) : 0.;
+                const double avgRho = (u[i] > 0) ? (pi[i] / u[i]) : 0.;
+                const char* opName = names ? names[i] : "";
+
+                std::fprintf(stderr, "  #%zu %-10s | w=%.4f | prob=%5.1f%% | usado=%5.1f%% (%zu) | avgRho=%.4f\n",
+                            i, opName, w[i], prob, usePct, u[i], avgRho);
+            }
+        }
 };
 
 
@@ -57,10 +86,10 @@ struct OrienteeringProblem
 
     void buildNeighbors(std::size_t k);
     void calcScore(Cromosome& ind) const;
-
+    double calcDist(const std::size_t*, std::size_t) const;
     bool feasible(const Cromosome& ind) const
     {
-        return ind.dist <= TMax;
+        return ind.dist <= TMax + 1e-9;
     }
 };
 
@@ -99,7 +128,7 @@ class Context
 
         AdaptativeSelector ruins;
         AdaptativeSelector recreates;
-        std::vector<AdaptativeSelector> plasmidPools;
+        AdaptativeSelector plasmidPools;
 
         Context(const OrienteeringProblem& inst,
                 const Params& par,

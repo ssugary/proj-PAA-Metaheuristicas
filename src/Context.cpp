@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cfloat>
 #include <cmath>
 
 
@@ -12,7 +13,7 @@ Context::Context(const OrienteeringProblem& inst, const Params& par, unsigned se
     randomEngine(seed),
     ruins(5, par.alnsLambda, par.alnsMinWeight),
     recreates(4, par.alnsLambda, par.alnsMinWeight),
-    plasmidPools(5, AdaptativeSelector(4, par.plasmidLambda, par.plasmidMinWeight))
+    plasmidPools(4, par.plasmidLambda, par.plasmidMinWeight)
 {
 
     this->par.plasmidFim = 1 - this->par.plasmidIni;
@@ -123,6 +124,20 @@ void OrienteeringProblem::calcScore(Cromosome& ind) const
 
     ind.fitness = ind.score;
 }
+double OrienteeringProblem::calcDist(const std::size_t* route, std::size_t len) const 
+{
+    if (!route || len == 0) 
+        return 0.;
+    
+    double dist{0.};
+
+    for (std::size_t i{0}; i + 1 < len; ++i) 
+        dist += paths(route[i], route[i + 1]);
+    
+    dist += paths(route[len - 1], endNode);
+    
+    return dist;
+}
 
 std::size_t AdaptativeSelector::select(const rng::Random& random) const
 {
@@ -149,7 +164,28 @@ void AdaptativeSelector::update(std::size_t i, double rho)
     pi[i] += rho;
     ++u[i];
 
-    w[i] = std::max(minw, (1. - lambda) * w[i] + lambda * (pi[i] / u[i]));
+    segPi[i] += rho;
+    ++segU[i];
+    ++segCalls;
+
+    if(segCalls >= segSize)
+    {
+        double segTotalRho{0.};
+        for(auto r : segPi)
+            segTotalRho += r;
+
+        if(segTotalRho > 0.)
+        {
+            for(std::size_t k{0}; k < w.size(); ++k)
+                if(segU[k] > 0)
+                    w[k] = std::max(minw, (1. - lambda) * w[k] + lambda * std::min(1., segPi[k] / segU[k]));
+                
+        }
+
+        std::fill(segPi.begin(), segPi.end(), 0.);
+        std::fill(segU.begin(), segU.end(), 0);
+        segCalls = 0;
+    }
 }
 
 

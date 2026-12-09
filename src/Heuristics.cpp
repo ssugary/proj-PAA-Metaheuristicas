@@ -448,7 +448,7 @@ Cromosome op::grasp(const Cromosome& c, int maxIt, int maxVNS, Context& ctx)
     Cromosome best = VNS(c, maxVNS, ctx);
 
     int noImp{0};
-    for(int i{1}; i < maxIt && noImp < std::max(2, maxIt / 3); ++i)
+    for(int i{1}; i < maxIt && noImp < std::max(2, maxIt/3); ++i)
     {
         Cromosome local = VNS(generateRCL(ctx), maxVNS, ctx);
 

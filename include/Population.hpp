@@ -37,7 +37,7 @@ class Population
 
         void extractPlasmids(Context&);
 
-        Plasmid* pickPlasmid(Context&, const RouteClass&, std::size_t* =nullptr);
+        Plasmid* pickPlasmid(Context&, std::size_t* =nullptr);
 };
 
 

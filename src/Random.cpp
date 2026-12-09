@@ -24,10 +24,8 @@ namespace rng
     }
 
     double Random::plasmidRate(int gen, double plasmidIni, double plasmidEnd) const
-    {
-        int period{200};
-        
-        return plasmidIni + (plasmidEnd - plasmidIni) * (1. - std::abs(static_cast<double>(((gen % period) + period) % period) / (period * 0.5) - 1.));
+    {        
+        return plasmidIni + (plasmidEnd - plasmidIni) * (500./double(gen + 1));
     }
 
 }

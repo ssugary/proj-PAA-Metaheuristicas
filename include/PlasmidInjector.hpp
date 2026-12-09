@@ -5,16 +5,6 @@
 #include "Cromosome.hpp"
 #include "Plasmids.hpp"
 
-enum class RouteClass 
-{ 
-    ELITE = 0, 
-    GOOD,
-    AVERAGE,
-    OK, 
-    BAD 
-};
-
-RouteClass classifyRoute(const Cromosome&, double);
 
 class PlasmidInjector
 {

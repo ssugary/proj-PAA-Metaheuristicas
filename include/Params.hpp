@@ -11,35 +11,35 @@ struct Params
 {
     std::size_t popIni{20};
     int         gens{500};
-    int         maxStagnation{60};
-    double      initGraspRatio{0.20};
+    int         maxStagnation{200};
+    double      initGraspRatio{0.2};
     double      timeLimitMs{30000.};
     unsigned    seed{0};
 
     int         vndVizinhancas{2};
-    int         vnsPerturbacoes{4};
-    int         graspPartidas{2};
-    int         graspVNS{2};
-    int         eliteGraspPartidas{1};
-    int         eliteGraspVNS{4};
+    int         vnsPerturbacoes{2};
+    int         graspPartidas{3};
+    int         graspVNS{4};
+    int         eliteGraspPartidas{2};
+    int         eliteGraspVNS{3};
 
     double      ruinMaxNodes{0.4};
-    double      shakingBase{0.1};
-    double      shakingStep{0.07};
+    double      shakingBase{0.2};
+    double      shakingStep{0.1};
     double      alnsLambda{0.2};
     double      alnsMinWeight{0.01}; 
 
     double      plasmidIni{0.3};
     double      plasmidFim{0.7};
     std::size_t plasmidMax{12};
-    std::size_t plasmidLenMin{3};
+    std::size_t plasmidLenMin{4};
     double      plasmidLenMaxRatio{0.3};
     double      plasmidDonorRatio{0.3};
     double      plasmidCandRatio{0.3};
-    int         plasmidTop1{2};
-    int         plasmidTop2{2};
-    int         plasmidTop3{1};
-    int         plasmidMaxUsos{10};
+    int         plasmidTop1{5};
+    int         plasmidTop2{5};
+    int         plasmidTop3{5};
+    int         plasmidMaxUsos{3};
     double      plasmidPeso{0.5147};
     double      plasmidPesoUsos{4.8698};
     double      plasmidLambda{0.2};
@@ -58,8 +58,8 @@ struct Params
     double      opt2MinDelta{1e-8};
     double      orOptMinDelta{1e-9};
 
-    std::size_t neighK{20};
-    int         lkMaxDepth{5};
+    std::size_t neighK{12};
+    int         lkMaxDepth{4};
     int         lkBreadth1{4};
     int         lkBreadth2{3};
     int         lkBreadth3{2};

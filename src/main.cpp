@@ -311,18 +311,18 @@ int main(int argc, char* argv[])
 
         if(inst.cityQnt <= 102)
         {
-            p.popIni = 50;
-            p.plasmidMax = 15;
+            p.popIni = inst.cityQnt;
+            p.plasmidMax = 50;
         }
         else if(inst.cityQnt <= 500)
         {
-            p.popIni = 70;
-            p.plasmidMax = 30;
+            p.popIni = 100 + (inst.cityQnt / 5.);
+            p.plasmidMax = 70;
         }    
         else 
         {
-            p.popIni = 100;
-            p.plasmidMax = 45;
+            p.popIni = 100 + (inst.cityQnt / 5.);
+            p.plasmidMax = 100;
         }
 
         return p;

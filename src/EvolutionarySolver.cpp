@@ -24,7 +24,7 @@ void EvolutionarySolver::generatePop(Population& pop, Context& ctx)
 
         for(; i + 1 < par.popIni && i < popNonGrasp; i += 2)
         {
-            pop.pop.push_back(op::VND(op::generateRCL(ctx), ctx));
+            pop.pop.push_back(op::generateRCL(ctx));
             pop.pop.push_back(op::generateRandom(ctx));
         }
 
@@ -80,12 +80,8 @@ void GeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
 
 void TransgeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
 {
-    if(genQnt <= 0 || par.popIni <= 0)
-        return;
-
     using Clock = std::chrono::steady_clock;
     const auto tStart = Clock::now();
-    double ttbMs{0.};
 
     this->generatePop(pop, ctx);
 
@@ -96,10 +92,10 @@ void TransgeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
         return std::chrono::duration<double, std::milli>(Clock::now() - tStart).count();
     };
     
-    ttbMs = elapsedMs();
+    double ttbMs = elapsedMs();
     int gg{0};
 
-    for(int g{0}; g < genQnt && imp < par.maxStagnation; ++g, ++gg)
+    for(int g{0}; g < genQnt && imp < ctx.par.maxStagnation; ++g, ++gg)
     {
         {
             PROF_PROFILE(prof::EXTRACT);
@@ -111,22 +107,20 @@ void TransgeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
             Cromosome mut;
             Plasmid* plasmid{nullptr};
             std::size_t poolUsed{NONE};
-            RouteClass rClass{RouteClass::BAD};
 
-            if(ctx.randomEngine.chance(ctx.randomEngine.plasmidRate(g, par.plasmidIni, par.plasmidFim)))
+            if(ctx.randomEngine.chance(ctx.randomEngine.plasmidRate(g, ctx.par.plasmidIni, ctx.par.plasmidFim)))
             {
                 PROF_PROFILE(prof::PICK_PLASMID);
 
-                rClass = classifyRoute(ind, lastElite.fitness);
-
-                plasmid = pop.pickPlasmid(ctx, rClass, &poolUsed);
+                plasmid = pop.pickPlasmid(ctx, &poolUsed);
 
                 if(plasmid == nullptr)
+                {
                     continue;
+                }
 
                 ++plasmid->uses;
                 mut = injector.inject(ind, *plasmid, ctx);
-
             }
             else
             {
@@ -154,11 +148,11 @@ void TransgeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
                 {
                     ++plasmid->wins;
                     plasmid->staleGens = 0;
-                    rho = better(mut, lastElite) ? par.plasmidRho1 : par.plasmidRho2;
+                    rho = better(mut, lastElite) ? ctx.par.plasmidRho1 : ctx.par.plasmidRho2;
                 }
 
                 if(poolUsed != NONE)
-                    ctx.plasmidPools[static_cast<std::size_t>(rClass)].update(poolUsed, rho);
+                    ctx.plasmidPools.update(poolUsed, rho);
             }
 
             if(improved)
@@ -168,10 +162,7 @@ void TransgeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
             {
                 const std::size_t I = ctx.randomEngine.randInt(1, ind.path.size() - 2);
                 const std::size_t J = ctx.randomEngine.randInt(I + 1, ind.path.size());
-                Cromosome c = op::VND(op::omitPoint(ind, I, J, ctx), ctx);
-
-                if(inst.feasible(c) && better(c, ind))
-                    ind = std::move(c);
+                ind = op::omitPoint(ind, I, J, ctx);
             }
             
         }
@@ -183,7 +174,7 @@ void TransgeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
             PROF_PROFILE(prof::ELITE_GRASP);
 
             imp = 0;
-            Cromosome lkOptimized = op::grasp(op::opt4(pop.pop[bestIdx], 1, pop.pop[bestIdx].path.size(), ctx), par.eliteGraspPartidas ,par.eliteGraspVNS, ctx);
+            Cromosome lkOptimized = op::grasp(pop.pop[bestIdx], ctx.par.eliteGraspPartidas ,ctx.par.eliteGraspVNS, ctx);
 
             if(better(lkOptimized, pop.pop[bestIdx]))
                 pop.pop[bestIdx] = std::move(lkOptimized);
@@ -192,6 +183,7 @@ void TransgeneticSolver::evolve(Population& pop, Context& ctx, int genQnt)
             ttbMs = elapsedMs();
         }
 
+        
     }
     std::fprintf(stderr, "[ttb] %.3f %.3f\n", elapsedMs(), ttbMs);
 }

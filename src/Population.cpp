@@ -1,5 +1,4 @@
 #include "Population.hpp"
-#include "PlasmidInjector.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -156,7 +155,7 @@ void Population::extractPlasmids(Context& ctx)
     }
 }
 
-Plasmid* Population::pickPlasmid(Context& ctx, const RouteClass& r, std::size_t* poolUsed)
+Plasmid* Population::pickPlasmid(Context& ctx, std::size_t* poolUsed)
 {
     const Params& par = ctx.par;
 
@@ -168,7 +167,7 @@ Plasmid* Population::pickPlasmid(Context& ctx, const RouteClass& r, std::size_t*
         &randomPlasmids
     };
 
-    std::vector<double> poolWeights = ctx.plasmidPools[static_cast<std::size_t>(r)].w;
+    const std::vector<double>& poolWeights = ctx.plasmidPools.w;
 
     double totalPoolWeight{0.};
 
