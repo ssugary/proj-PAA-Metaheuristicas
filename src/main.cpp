@@ -22,6 +22,9 @@
 #include "Population.hpp"
 #include "Profile.hpp"
 
+#include <atomic>
+#include <omp.h>
+
 namespace
 {
     using Attacks = std::vector<std::function<TransposonAttack>>;
@@ -72,14 +75,14 @@ namespace
         return std::move(pop.pop);
     }
 
-    std::vector<Execucao> executar(const Algoritmo& alg, OrienteeringProblem& inst,
-                                   unsigned seedBase, int runs, bool verificar,
-                                   const std::string& caminhoSaida)
+std::vector<Execucao> executar(const Algoritmo& alg, OrienteeringProblem& inst,
+                               unsigned seedBase, int runs, bool,
+                               const std::string& caminhoSaida)
     {
-        (void)verificar;
-        std::vector<Execucao> execs;
-        execs.reserve(runs);
+        std::vector<Execucao> execs(runs);
+        std::atomic<int> concluidas{0};
 
+        #pragma omp parallel for schedule(dynamic)
         for(int r{0}; r < runs; ++r)
         {
             const unsigned seed = seedBase + static_cast<unsigned>(r);
@@ -97,11 +100,9 @@ namespace
             e.ms   = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
             Cromosome best;
-
             for(auto& c : finais)
             {
                 inst.calcScore(c);
-
                 if(c.path.empty() || !inst.feasible(c))
                     continue;
 
@@ -119,30 +120,26 @@ namespace
 
                 if(!caminhoSaida.empty())
                 {
-                    std::ofstream pf(caminhoSaida);
+                    std::ofstream pf(caminhoSaida + ".seed" + std::to_string(seed));
                     pf << "seed " << seed << " score " << best.score
-                       << " dist " << best.dist << "\n";
-
+                    << " dist " << best.dist << "\n";
                     for(const std::size_t x : best.path)
                         pf << x << '\n';
                 }
             }
 
-            execs.push_back(e);
+            execs[r] = e;
 
-            std::cerr << std::format("\r{:<14} {:>3}/{}", alg.nome, r + 1, runs) << std::flush;
+            const int done = ++concluidas;
+            #pragma omp critical
+            {
+                std::cerr << std::format("\r{:<14} {:>3}/{}", alg.nome, done, runs) << std::flush;
+            }
         }
 
         std::cerr << '\n';
-
-        if(!execs.empty())
-        {
-            PROF_DUMP(execs.back().ms);
-        }
-
         return execs;
     }
-
     double mediana(std::vector<double> v)
     {
         std::sort(v.begin(), v.end());
